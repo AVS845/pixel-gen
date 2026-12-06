@@ -1,0 +1,98 @@
+import numpy as np
+import torch
+import torch.nn as nn
+from torch.utils.data import Dataset, DataLoader
+from model import SpriteTransformer
+
+class SpriteDataset(Dataset):
+    def __init__(self, data):
+        self.data = torch.tensor(data, dtype=torch.long)
+
+    def __len__(self):
+        return len(self.data)
+
+    def __getitem__(self, index):
+        return self.data[index]
+
+
+# Load saved dataset
+data = np.load("dataset.npz")
+
+train_data = data["train"]
+val_data = data["val"]
+
+# Create PyTorch datasets
+train_dataset = SpriteDataset(train_data)
+val_dataset = SpriteDataset(val_data)
+
+# Create batch loaders
+train_loader = DataLoader(
+    train_dataset,
+    batch_size=32,
+    shuffle=True
+)
+
+val_loader = DataLoader(
+    val_dataset,
+    batch_size=32,
+    shuffle=False
+)
+
+device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+
+model = SpriteTransformer().to(device)
+
+optimizer = torch.optim.AdamW(
+    model.parameters(),
+    lr=0.0003
+)
+
+criterion = nn.CrossEntropyLoss()
+
+print(f"Train images: {len(train_loader.dataset)}")
+
+epochs = 40
+
+for epoch in range(epochs):
+    model.train()
+
+    total_loss = 0
+
+    for tokens in train_loader:
+        tokens = tokens.to(device)
+        
+        inputs = tokens[:, :-1]
+        targets = tokens[:, 1:]
+
+        logits = model(inputs)
+        loss = criterion(logits.transpose(1, 2), targets)
+
+        optimizer.zero_grad()
+        loss.backward()
+        optimizer.step()
+
+        total_loss += loss.item()
+
+    avg_loss = total_loss / len(train_loader)
+
+    model.eval()
+    val_loss = 0
+
+    with torch.no_grad():
+        for tokens in val_loader:
+            tokens = tokens.to(device)
+
+            inputs = tokens[:, :-1]
+            targets = tokens[:, 1:]
+
+            logits = model(inputs)
+            loss = criterion(logits.transpose(1, 2), targets)
+
+            val_loss += loss.item()
+
+    avg_val_loss = val_loss / len(val_loader)
+
+    print(f"{epoch + 1} Train: {avg_loss} Val: {avg_val_loss:.4f}")
+
+torch.save(model.state_dict(), "models/sprite_model.pt")
+print("Model saved!")
