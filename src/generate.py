@@ -10,6 +10,9 @@ import matplotlib.pyplot as plt
 from dataset import COLORS
 
 IMGS = len(COLORS) ** 2 # Generate a square of all colors
+TEMP = 0.8
+
+torch.manual_seed(0)
 
 device = get_device()
 print(f"Device: {device}")
@@ -18,7 +21,7 @@ model = SpriteTransformer().to(device)
 model.load_state_dict(torch.load("models/mushroom_color_model.pt", map_location="cpu"))
 model.eval()
 
-def generate(color, show_progress=False):
+def generate(color, temperature=1.0, show_progress=False):
     color_idx = COLORS.index(color)
 
     tokens = torch.full((1, 1), color_idx + len(PALETTE) + 1, dtype=torch.long, device=device)
@@ -28,7 +31,7 @@ def generate(color, show_progress=False):
             logits = model(tokens)
 
             next_logits = logits[:, -1, :]
-            probs = torch.softmax(next_logits, dim=-1)
+            probs = torch.softmax(next_logits / temperature, dim=-1)
 
             next_token = torch.multinomial(probs, num_samples=1)
 
@@ -60,7 +63,7 @@ def save_image(tokens, filename="generated_imgs/generated.png"):
 
 for r in range(len(COLORS)):
     for i, color in enumerate(COLORS):
-        generated = generate(color, show_progress=True)
+        generated = generate(color, temperature=TEMP, show_progress=True)
         save_image(generated, filename=f"generated_imgs/color_mushroom/{r * len(COLORS) + i}.png")
         print(f"Generated [{r * len(COLORS) + i + 1} / {IMGS}]")
 
