@@ -7,8 +7,8 @@ from model import SpriteTransformer
 from device import get_device
 
 class SpriteDataset(Dataset):
-    def __init__(self, data):
-        self.data = torch.tensor(data, dtype=torch.long)
+    def __init__(self, data, labels):
+        self.data = torch.tensor(np.column_stack((labels, data)), dtype=torch.long)
 
     def __len__(self):
         return len(self.data)
@@ -21,11 +21,13 @@ class SpriteDataset(Dataset):
 data = np.load("dataset.npz")
 
 train_data = data["train"]
+train_labels = data["train_labels"]
 val_data = data["val"]
+val_labels = data["val_labels"]
 
 # Create PyTorch datasets
-train_dataset = SpriteDataset(train_data)
-val_dataset = SpriteDataset(val_data)
+train_dataset = SpriteDataset(train_data, train_labels)
+val_dataset = SpriteDataset(val_data, val_labels)
 
 # Create batch loaders
 train_loader = DataLoader(
@@ -99,12 +101,10 @@ for epoch in range(epochs):
     avg_val_loss = val_loss / len(val_loader)
 
     if val_loss < best_val:
-        torch.save(model.state_dict(), "models/mushroom_model.pt")
+        torch.save(model.state_dict(), "models/mushroom_color_model.pt")
         saved = True
         best_val = val_loss
     else:
         saved = False
 
     print(f"{(epoch + 1):02d} Train: {avg_loss:.4f} Val: {avg_val_loss:.4f}", "saved" if saved else "")
-
-

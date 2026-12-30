@@ -5,7 +5,7 @@ class SpriteTransformer(nn.Module):
     def __init__(self, blocks=4):
         super().__init__()
 
-        self.token_embedding = nn.Embedding(33, 128)
+        self.token_embedding = nn.Embedding(40, 128)
         self.x_embedding = nn.Embedding(16, 128)
         self.y_embedding = nn.Embedding(16, 128)
 
