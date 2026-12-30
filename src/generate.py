@@ -1,5 +1,5 @@
 from pathlib import Path
-
+from contact_sheet import create_sprite_sheet
 import torch
 from model import SpriteTransformer
 from device import get_device
@@ -8,18 +8,20 @@ from palette import PALETTE
 from PIL import Image
 import matplotlib.pyplot as plt
 
+IMGS = 20
+
 device = get_device()
 print(f"Device: {device}")
 
 model = SpriteTransformer().to(device)
-model.load_state_dict(torch.load("models/sprite_model.pt", map_location="cpu"))
+model.load_state_dict(torch.load("models/mushroom_model.pt", map_location="cpu"))
 model.eval()
 
-def generate():
+def generate(show_progress=False):
     tokens = torch.zeros((1, 1), dtype=torch.long, device=device)
 
     with torch.no_grad():
-        for _ in range(255):
+        for i in range(255):
             logits = model(tokens)
 
             next_logits = logits[:, -1, :]
@@ -28,6 +30,11 @@ def generate():
             next_token = torch.multinomial(probs, num_samples=1)
 
             tokens = torch.cat([tokens, next_token], dim=1)
+
+            if show_progress:
+                print("\r", "#" * round((float(i + 1) / 255) * 50), end="", flush=True)
+
+        print()
 
     return tokens[0].cpu()
 
@@ -45,9 +52,18 @@ def save_image(tokens, filename="generated_imgs/generated.png"):
     Path(filename).parent.mkdir(parents=True, exist_ok=True)
     img.save(filename)
 
-    plt.imshow(img)
-    plt.show()
+    # plt.imshow(img)
+    # plt.show()
 
-for _ in range(10):
-    generated = generate()
-    save_image(generated)
+for i in range(IMGS):
+    generated = generate(show_progress=True)
+    save_image(generated, filename=f"generated_imgs/mushroom/{i}.png")
+    print(f"Generated [{i + 1} / {IMGS}]")
+
+create_sprite_sheet(
+    input_dir="generated_imgs/mushroom/",
+    output_path="generated_imgs/mushroom_contact.png",
+    cols=5,
+    scale=8,
+    show_filenames=False
+)

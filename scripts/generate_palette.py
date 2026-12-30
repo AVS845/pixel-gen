@@ -9,7 +9,7 @@ NUM_COLORS = 32
 # Collect pixels from all images
 pixels = []
 
-for path in Path("images").glob("*.png"):
+for path in Path("images/mushroom/").glob("*.png"):
     img = Image.open(path).convert("RGBA")
     arr = np.array(img)
 

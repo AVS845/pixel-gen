@@ -1,5 +1,4 @@
 from pathlib import Path
-
 import numpy as np
 import torch
 import torch.nn as nn
@@ -54,8 +53,11 @@ optimizer = torch.optim.AdamW(
 criterion = nn.CrossEntropyLoss()
 
 print(f"Train images: {len(train_loader.dataset)}")
+Path("models").mkdir(exist_ok=True)
 
-epochs = 40
+epochs = 50
+
+best_val = float("inf")
 
 for epoch in range(epochs):
     model.train()
@@ -96,8 +98,13 @@ for epoch in range(epochs):
 
     avg_val_loss = val_loss / len(val_loader)
 
-    print(f"{epoch + 1} Train: {avg_loss} Val: {avg_val_loss:.4f}")
+    if val_loss < best_val:
+        torch.save(model.state_dict(), "models/mushroom_model.pt")
+        saved = True
+        best_val = val_loss
+    else:
+        saved = False
 
-Path("models").mkdir(exist_ok=True)
-torch.save(model.state_dict(), "models/sprite_model.pt")
-print("Model saved!")
+    print(f"{(epoch + 1):02d} Train: {avg_loss:.4f} Val: {avg_val_loss:.4f}", "saved" if saved else "")
+
+

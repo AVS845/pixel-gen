@@ -29,7 +29,7 @@ def convert_image(path):
     return tokens.astype(np.uint8)
 
 
-def load_images(folder="images"):
+def load_images(folder="images/mushroom/"):
     sequences = []
 
     paths = sorted(Path(folder).glob("*.png"))
@@ -70,6 +70,11 @@ if __name__ == "__main__":
     data = load_images()
 
     train_data, val_data = split_dataset(data)
+
+    # Add left-right mirrored copies. Done after the split so a mirror of a
+    # validation image never ends up in training.
+    flipped = train_data.reshape(-1, IMAGE_SIZE, IMAGE_SIZE)[:, :, ::-1]
+    train_data = np.concatenate([train_data, flipped.reshape(len(train_data), -1)])
 
     print("Total images:", len(data))
     print("Training images:", len(train_data))

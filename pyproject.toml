@@ -1,7 +1,7 @@
 [project]
 name = "pixel-gen"
 version = "0.1.0"
-description = "Full setup for creating a 16x16 pixel art dataset, tokenizing it with a limeted color palette, then training a transformer model on it."
+description = "Generate a 16x16 pixel art dataset, tokenize it with a limited color palette, and train a small transformer to draw new sprites."
 readme = "README.md"
 requires-python = ">=3.12"
 dependencies = [
