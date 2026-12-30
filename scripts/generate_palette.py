@@ -51,4 +51,4 @@ with open("src/palette.py", "w") as f:
 
     f.write("], dtype=np.uint8)\n")
 
-print("Saved 64-color palette to palette.py")
+print(f"Saved {NUM_COLORS}-color palette to src/palette.py")

@@ -34,8 +34,17 @@ def load_images(folder="images"):
 
     paths = sorted(Path(folder).glob("*.png"))
 
+    if not paths:
+        raise FileNotFoundError(f"No .png files found in {folder}/")
+
     for path in paths:
         tokens = convert_image(path)
+
+        if tokens.shape != (IMAGE_SIZE, IMAGE_SIZE):
+            height, width = tokens.shape
+            raise ValueError(
+                f"{path} is {width}x{height}, expected {IMAGE_SIZE}x{IMAGE_SIZE}"
+            )
 
         # Flatten 16x16 into 256 tokens
         sequences.append(tokens.flatten())

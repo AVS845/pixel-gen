@@ -1,16 +1,22 @@
+from pathlib import Path
+
 import torch
 from model import SpriteTransformer
+from device import get_device
 import numpy as np
 from palette import PALETTE
 from PIL import Image
 import matplotlib.pyplot as plt
 
-model = SpriteTransformer()
+device = get_device()
+print(f"Device: {device}")
+
+model = SpriteTransformer().to(device)
 model.load_state_dict(torch.load("models/sprite_model.pt", map_location="cpu"))
 model.eval()
 
 def generate():
-    tokens = torch.zeros((1, 1), dtype=torch.long)
+    tokens = torch.zeros((1, 1), dtype=torch.long, device=device)
 
     with torch.no_grad():
         for _ in range(255):
@@ -23,7 +29,7 @@ def generate():
 
             tokens = torch.cat([tokens, next_token], dim=1)
 
-    return tokens[0]
+    return tokens[0].cpu()
 
 def save_image(tokens, filename="generated_imgs/generated.png"):
     pixels = np.zeros((256, 4), dtype=np.uint8)
@@ -36,6 +42,7 @@ def save_image(tokens, filename="generated_imgs/generated.png"):
     pixels = pixels.reshape(16, 16, 4)
 
     img = Image.fromarray(pixels)
+    Path(filename).parent.mkdir(parents=True, exist_ok=True)
     img.save(filename)
 
     plt.imshow(img)

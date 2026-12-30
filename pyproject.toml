@@ -1,26 +1,16 @@
 [project]
 name = "pixel-gen"
 version = "0.1.0"
-description = "Add your description here"
+description = "Full setup for creating a 16x16 pixel art dataset, tokenizing it with a limeted color palette, then training a transformer model on it."
 readme = "README.md"
-requires-python = ">=3.12,<3.14"
+requires-python = ">=3.12"
 dependencies = [
-    "datasets>=5.2.0",
     "matplotlib>=3.11.2",
-    "numpy>=2.5.5",
+    "mflux>=0.25.0",
+    "numpy>=2.6.0",
     "pillow>=13.0.0",
     "scikit-learn>=1.9.1",
-    "torch==2.7.0",
-    "torchaudio==2.7.0",
-    "torchvision==0.22.0",
+    "torch>=2.13.0",
+    "torchaudio>=2.11.0",
+    "torchvision>=0.28.0",
 ]
-
-[tool.uv.sources]
-torch = [{ index = "pytorch-cu126" }]
-torchvision = [{ index = "pytorch-cu126" }]
-torchaudio = [{ index = "pytorch-cu126" }]
-
-[[tool.uv.index]]
-name = "pytorch-cu126"
-url = "https://download.pytorch.org/whl/cu126"
-explicit = true

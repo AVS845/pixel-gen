@@ -12,3 +12,6 @@ wheels/
 images/
 models/
 generated_imgs/
+
+# macOS
+.DS_Store

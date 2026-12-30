@@ -1,8 +1,11 @@
+from pathlib import Path
+
 import numpy as np
 import torch
 import torch.nn as nn
 from torch.utils.data import Dataset, DataLoader
 from model import SpriteTransformer
+from device import get_device
 
 class SpriteDataset(Dataset):
     def __init__(self, data):
@@ -38,7 +41,8 @@ val_loader = DataLoader(
     shuffle=False
 )
 
-device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+device = get_device()
+print(f"Device: {device}")
 
 model = SpriteTransformer().to(device)
 
@@ -94,5 +98,6 @@ for epoch in range(epochs):
 
     print(f"{epoch + 1} Train: {avg_loss} Val: {avg_val_loss:.4f}")
 
+Path("models").mkdir(exist_ok=True)
 torch.save(model.state_dict(), "models/sprite_model.pt")
 print("Model saved!")
