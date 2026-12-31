@@ -70,9 +70,10 @@ for epoch in range(epochs):
         tokens = tokens.to(device)
         
         inputs = tokens[:, :-1]
-        targets = tokens[:, 1:]
+        targets = tokens[:, 2:]
 
         logits = model(inputs)
+        logits = logits[:, 1:]
         loss = criterion(logits.transpose(1, 2), targets)
 
         optimizer.zero_grad()
@@ -91,9 +92,10 @@ for epoch in range(epochs):
             tokens = tokens.to(device)
 
             inputs = tokens[:, :-1]
-            targets = tokens[:, 1:]
+            targets = tokens[:, 2:]
 
             logits = model(inputs)
+            logits = logits[:, 1:]
             loss = criterion(logits.transpose(1, 2), targets)
 
             val_loss += loss.item()
@@ -101,7 +103,7 @@ for epoch in range(epochs):
     avg_val_loss = val_loss / len(val_loader)
 
     if val_loss < best_val:
-        torch.save(model.state_dict(), "models/mushroom_color_model.pt")
+        torch.save(model.state_dict(), "models/mushroom_detail_model.pt")
         saved = True
         best_val = val_loss
     else:

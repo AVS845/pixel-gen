@@ -5,9 +5,9 @@ class SpriteTransformer(nn.Module):
     def __init__(self, blocks=4):
         super().__init__()
 
-        self.token_embedding = nn.Embedding(40, 128)
-        self.x_embedding = nn.Embedding(16, 128)
-        self.y_embedding = nn.Embedding(16, 128)
+        self.token_embedding = nn.Embedding(43, 128)
+        self.x_embedding = nn.Embedding(17, 128)
+        self.y_embedding = nn.Embedding(17, 128)
 
         self.blocks = nn.Sequential(
             *[TransformerBlock() for _ in range(blocks)]
@@ -18,8 +18,8 @@ class SpriteTransformer(nn.Module):
     def forward(self, tokens):
         token_embeddings = self.token_embedding(tokens)
 
-        x = torch.arange(16).repeat(16)[:tokens.shape[1]]
-        y = torch.arange(16).repeat_interleave(16)[:tokens.shape[1]]
+        x = torch.cat([torch.tensor([16]), torch.arange(16).repeat(16)])[:tokens.shape[1]]
+        y = torch.cat([torch.tensor([16]), torch.arange(16).repeat_interleave(16)])[:tokens.shape[1]]
 
         device = tokens.device
         x = x.to(device)
@@ -45,7 +45,7 @@ class SelfAttention(nn.Module):
 
         self.register_buffer(
             "mask",
-            torch.tril(torch.ones(256, 256))
+            torch.tril(torch.ones(257, 257))
         )
 
     def forward(self, x):

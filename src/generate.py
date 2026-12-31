@@ -8,9 +8,13 @@ from palette import PALETTE
 from PIL import Image
 import matplotlib.pyplot as plt
 from dataset import COLORS
+from dataset import DETAILS
+from dataset import TRAIN_DETAILS
 
-IMGS = len(COLORS) ** 2 # Generate a square of all colors
-TEMP = 0.8
+REPEATS = 2
+IMGS = len(COLORS) * len(TRAIN_DETAILS) * (REPEATS ** 2)
+TEMP = 1.0
+OUT_NAME = "detail_mushroom_contact.10.png"
 
 torch.manual_seed(0)
 
@@ -18,13 +22,16 @@ device = get_device()
 print(f"Device: {device}")
 
 model = SpriteTransformer().to(device)
-model.load_state_dict(torch.load("models/mushroom_color_model.pt", map_location="cpu"))
+model.load_state_dict(torch.load("models/mushroom_detail_model.pt", map_location="cpu"))
 model.eval()
 
-def generate(color, temperature=1.0, show_progress=False):
+def generate(color, detail, temperature=1.0, show_progress=False):
     color_idx = COLORS.index(color)
+    detail_idx = DETAILS.index(detail)
 
-    tokens = torch.full((1, 1), color_idx + len(PALETTE) + 1, dtype=torch.long, device=device)
+    tokens = torch.tensor([[color_idx + len(PALETTE) + 1,
+                            detail_idx + len(PALETTE) + len(COLORS) + 1]],
+                          dtype=torch.long, device=device)
 
     with torch.no_grad():
         for i in range(256):
@@ -42,7 +49,7 @@ def generate(color, temperature=1.0, show_progress=False):
 
         print()
 
-    return tokens[0][1:].cpu()
+    return tokens[0][2:].cpu()
 
 def save_image(tokens, filename="generated_imgs/generated.png"):
     pixels = np.zeros((256, 4), dtype=np.uint8)
@@ -61,16 +68,22 @@ def save_image(tokens, filename="generated_imgs/generated.png"):
     # plt.imshow(img)
     # plt.show()
 
-for r in range(len(COLORS)):
-    for i, color in enumerate(COLORS):
-        generated = generate(color, temperature=TEMP, show_progress=True)
-        save_image(generated, filename=f"generated_imgs/color_mushroom/{r * len(COLORS) + i}.png")
-        print(f"Generated [{r * len(COLORS) + i + 1} / {IMGS}]")
+n = 0
+
+for detail in TRAIN_DETAILS:
+    for _ in range(REPEATS):
+        for color in COLORS:
+            for _ in range(REPEATS):
+                generated = generate(color, detail, temperature=TEMP, show_progress=True)
+                save_image(generated, filename=f"generated_imgs/detail_mushroom/{n}.png")
+                print(f"Generated [{n + 1} / {IMGS}]")
+
+                n += 1
 
 create_sprite_sheet(
-    input_dir="generated_imgs/color_mushroom/",
-    output_path="generated_imgs/color_mushroom_contact.png",
-    cols=len(COLORS),
+    input_dir="generated_imgs/detail_mushroom/",
+    output_path=f"generated_imgs/{OUT_NAME}",
+    cols=len(COLORS) * REPEATS,
     scale=8,
     show_filenames=False
 )

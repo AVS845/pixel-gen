@@ -7,6 +7,8 @@ from palette import PALETTE
 
 IMAGE_SIZE = 16
 COLORS = ["red", "brown", "orange", "yellow", "blue", "green", "white"]
+DETAILS = ["plain", "white spotted", "striped"]
+TRAIN_DETAILS = ["plain", "white spotted"] # Striped is left out: too inconsistent
 
 
 def convert_image(path):
@@ -44,11 +46,16 @@ def load_images(folder="images/mushroom/", label_path="images/mushroom_labels.js
         raise FileNotFoundError(f"No .png files found in {folder}/")
 
     for path in paths:
-        color = labels_by_name[path.name]
+        color = labels_by_name[path.name]["color"]
+        detail = labels_by_name[path.name]["detail"]
 
-        color_idx = COLORS.index(color) + 1 + len(PALETTE) # Offset by palette len + 1 to avoid conflicts
+        if detail not in TRAIN_DETAILS:
+            continue
 
-        labels.append(color_idx)
+        color_idx = COLORS.index(color) + len(PALETTE) + 1 # Offset by palette len + 1 to avoid conflicts
+        detail_idx = DETAILS.index(detail) + len(PALETTE) + len(COLORS) + 1
+
+        labels.append((color_idx, detail_idx))
 
         tokens = convert_image(path)
 
