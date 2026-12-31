@@ -4,6 +4,7 @@ import torch
 import torch.nn as nn
 from torch.utils.data import Dataset, DataLoader
 from model import SpriteTransformer
+from dataset import LABELS
 from device import get_device
 
 class SpriteDataset(Dataset):
@@ -70,10 +71,10 @@ for epoch in range(epochs):
         tokens = tokens.to(device)
         
         inputs = tokens[:, :-1]
-        targets = tokens[:, 2:]
+        targets = tokens[:, len(LABELS):]
 
         logits = model(inputs)
-        logits = logits[:, 1:]
+        logits = logits[:, len(LABELS) - 1:]
         loss = criterion(logits.transpose(1, 2), targets)
 
         optimizer.zero_grad()
@@ -92,10 +93,10 @@ for epoch in range(epochs):
             tokens = tokens.to(device)
 
             inputs = tokens[:, :-1]
-            targets = tokens[:, 2:]
+            targets = tokens[:, len(LABELS):]
 
             logits = model(inputs)
-            logits = logits[:, 1:]
+            logits = logits[:, len(LABELS) - 1:]
             loss = criterion(logits.transpose(1, 2), targets)
 
             val_loss += loss.item()
@@ -103,7 +104,7 @@ for epoch in range(epochs):
     avg_val_loss = val_loss / len(val_loader)
 
     if val_loss < best_val:
-        torch.save(model.state_dict(), "models/mushroom_detail_model.pt")
+        torch.save(model.state_dict(), "models/mushroom_parts_model.pt")
         saved = True
         best_val = val_loss
     else:

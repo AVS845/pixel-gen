@@ -1,11 +1,12 @@
 import torch
 import torch.nn as nn
+from dataset import LABELS, PIXEL_TOKENS, VOCAB_SIZE, IMAGE_SIZE
 
 class SpriteTransformer(nn.Module):
     def __init__(self, blocks=4):
         super().__init__()
 
-        self.token_embedding = nn.Embedding(43, 128)
+        self.token_embedding = nn.Embedding(VOCAB_SIZE, 128)
         self.x_embedding = nn.Embedding(17, 128)
         self.y_embedding = nn.Embedding(17, 128)
 
@@ -13,13 +14,15 @@ class SpriteTransformer(nn.Module):
             *[TransformerBlock() for _ in range(blocks)]
         )
 
-        self.output_head = nn.Linear(128, 33)
+        self.output_head = nn.Linear(128, PIXEL_TOKENS)
 
     def forward(self, tokens):
         token_embeddings = self.token_embedding(tokens)
 
-        x = torch.cat([torch.tensor([16]), torch.arange(16).repeat(16)])[:tokens.shape[1]]
-        y = torch.cat([torch.tensor([16]), torch.arange(16).repeat_interleave(16)])[:tokens.shape[1]]
+        # Label tokens come first and sit off the grid, at position 16
+        off_grid = torch.full((len(LABELS),), IMAGE_SIZE)
+        x = torch.cat([off_grid, torch.arange(16).repeat(16)])[:tokens.shape[1]]
+        y = torch.cat([off_grid, torch.arange(16).repeat_interleave(16)])[:tokens.shape[1]]
 
         device = tokens.device
         x = x.to(device)
@@ -45,7 +48,7 @@ class SelfAttention(nn.Module):
 
         self.register_buffer(
             "mask",
-            torch.tril(torch.ones(257, 257))
+            torch.tril(torch.ones(256 + len(LABELS), 256 + len(LABELS)))
         )
 
     def forward(self, x):

@@ -14,17 +14,21 @@ model = Krea2(
 memory = MemorySaver(model, keep_transformer=True, keep_text_encoder=True)
 model.callbacks.register(memory)
 
-def generate_img(prompt: str):
+def generate_img(prompt: str, seed: int | None = None, steps: int = 6, size: int = 512):
     img = model.generate_image(
-        seed=int(np.random.default_rng().integers(2**32)),
+        seed=int(np.random.default_rng().integers(2**32)) if seed is None else seed,
         prompt=prompt,
-        num_inference_steps=6,
+        num_inference_steps=steps,
         guidance=1.0,                                                       # no CFG
         scheduler="euler",
-        height=512,
-        width=512,
+        height=size,
+        width=size,
     ).image
 
-    rgb = np.asarray(img.convert("RGB"))[16::32, 16::32]                   # 16x16, one pixel per block
-    alpha = np.where(np.abs(rgb.astype(int) - [255, 0, 255]).max(-1) <= 90, 0, 255).astype(np.uint8)
+    block = size // 16
+    rgb = np.asarray(img.convert("RGB"))[block // 2::block, block // 2::block]  # 16x16, one pixel per block
+    r, g, b = np.moveaxis(rgb.astype(int), -1, 0)
+    background = np.abs(rgb.astype(int) - [255, 0, 255]).max(-1) <= 90
+    fringe = (r - g > 60) & (b - g > 60)                                    # darker magenta left at edges
+    alpha = np.where(background | fringe, 0, 255).astype(np.uint8)
     return Image.fromarray(np.dstack([rgb, alpha]), "RGBA")

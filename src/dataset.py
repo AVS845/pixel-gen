@@ -3,12 +3,28 @@ from PIL import Image
 from pathlib import Path
 import json
 
+from markers import marker_masks, OUTLINE, STEM, CAP, DETAIL
 from palette import PALETTE
 
 IMAGE_SIZE = 16
-COLORS = ["red", "brown", "orange", "yellow", "blue", "green", "white"]
-DETAILS = ["plain", "white spotted", "striped"]
-TRAIN_DETAILS = ["plain", "white spotted"] # Striped is left out: too inconsistent
+# These match the label names in scripts/generate_dataset.py
+DETAILS = ["plain", "small spots", "big spots", "vertical stripes", "bands", "rim"]
+SHAPES = ["round dome", "wide flat", "tall pointed"]
+STEMS = ["bulb", "tall thin", "curved"]
+LABELS = {"detail": DETAILS, "shape": SHAPES, "stem": STEMS}
+
+# Tokens: 0 is transparent, then the palette colors, then one range per label
+PIXEL_TOKENS = len(PALETTE) + 1
+VOCAB_SIZE = PIXEL_TOKENS + sum(len(values) for values in LABELS.values())
+
+
+def label_tokens(label):
+    tokens = []
+    offset = PIXEL_TOKENS
+    for name, values in LABELS.items():
+        tokens.append(offset + values.index(label[name]))
+        offset += len(values)
+    return tokens
 
 
 def convert_image(path):
@@ -19,18 +35,20 @@ def convert_image(path):
     rgb = pixels[:, :, :3].astype(np.float32)
     alpha = pixels[:, :, 3]
 
-    # Find the closest palette color for each pixel
-    distances = np.sum(
-        (rgb[:, :, None, :] - PALETTE[None, None, :, :]) ** 2,
-        axis=-1
-    )
+    cap, detail = marker_masks(rgb)
+    tokens = np.zeros(alpha.shape, dtype=np.uint8)
 
-    tokens = np.argmin(distances, axis=-1) + 1
+    # Each pixel takes the closest shade within its own part. Token 0 is kept for
+    # transparency, so palette entry i is token i + 1.
+    parts = [(cap, [CAP]), (detail, [DETAIL]), (~cap & ~detail, [OUTLINE, STEM])]
+    for mask, groups in parts:
+        choices = np.concatenate([np.arange(len(PALETTE))[group] for group in groups])
+        distances = np.sum((rgb[mask][:, None, :] - PALETTE[choices][None, :, :]) ** 2, axis=-1)
+        tokens[mask] = choices[np.argmin(distances, axis=-1)] + 1
 
-    # Reserve token 0 for transparency
     tokens[alpha < 128] = 0
 
-    return tokens.astype(np.uint8)
+    return tokens
 
 
 def load_images(folder="images/mushroom/", label_path="images/mushroom_labels.json"):
@@ -46,16 +64,12 @@ def load_images(folder="images/mushroom/", label_path="images/mushroom_labels.js
         raise FileNotFoundError(f"No .png files found in {folder}/")
 
     for path in paths:
-        color = labels_by_name[path.name]["color"]
-        detail = labels_by_name[path.name]["detail"]
-
-        if detail not in TRAIN_DETAILS:
+        # The generator saves an image just before its label, so one may be missing
+        if path.name not in labels_by_name:
+            print(f"Skipping {path.name}: no label")
             continue
 
-        color_idx = COLORS.index(color) + len(PALETTE) + 1 # Offset by palette len + 1 to avoid conflicts
-        detail_idx = DETAILS.index(detail) + len(PALETTE) + len(COLORS) + 1
-
-        labels.append((color_idx, detail_idx))
+        labels.append(label_tokens(labels_by_name[path.name]))
 
         tokens = convert_image(path)
 

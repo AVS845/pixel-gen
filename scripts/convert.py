@@ -1,25 +1,12 @@
+import sys
+
 import numpy as np
 from PIL import Image
-from src.palette import PALETTE
 import matplotlib.pyplot as plt
 
-def convert_image(path):
-    img = Image.open(path).convert("RGBA")
-    pixels = np.array(img)
-
-    rgb = pixels[:, :, :3].astype(np.float32)
-    alpha = pixels[:, :, 3]
-
-    distances = np.sum(
-        (rgb[:, :, None, :] - PALETTE[None, None, :, :]) ** 2,
-        axis=-1
-    )
-
-    indices = np.argmin(distances, axis=-1) + 1
-
-    indices[alpha < 128] = 0
-
-    return indices.astype(np.uint8)
+sys.path.append("src")
+from dataset import convert_image
+from palette import PALETTE
 
 image_num = input()
 

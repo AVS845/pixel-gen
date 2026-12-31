@@ -8,17 +8,11 @@ from pathlib import Path
 
 sys.path.append("src")
 from contact_sheet import create_sprite_sheet
-from dataset import COLORS
-from dataset import DETAILS
+from dataset import LABELS as CHOICES
 
 IMAGES = Path("images/mushroom")
 LABELS = Path("images/mushroom_labels.json")
 SHEETS = Path("images/by_label")
-
-CHOICES = {
-    "color": COLORS,
-    "detail": DETAILS,
-}
 
 
 def make_sheets(labels):

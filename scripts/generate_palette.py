@@ -1,54 +1,48 @@
+"""Write src/palette.py: the outline, stem, cap and decoration colors.
+
+The outline and stem never change, so they are hardcoded. The cap and decoration
+shades are measured from the red and blue marker pixels in the training images.
+Run from the repository root.
+"""
+import sys
+from pathlib import Path
+
 import numpy as np
 from PIL import Image
-from pathlib import Path
-from sklearn.cluster import MiniBatchKMeans
+from sklearn.cluster import KMeans
 
-# How many colors we want
-NUM_COLORS = 32
+sys.path.append("src")
+from markers import marker_masks
 
-# Collect pixels from all images
+OUTLINE = [[0, 0, 0]]
+STEM = [[205, 169, 129], [248, 235, 206], [255, 252, 242]]     # shadow, normal, highlight
+
+# Collect the opaque pixels from all images
 pixels = []
-
 for path in Path("images/mushroom/").glob("*.png"):
-    img = Image.open(path).convert("RGBA")
-    arr = np.array(img)
-
-    # Only include pixels that aren't transparent
-    opaque = arr[arr[:, :, 3] >= 128]
-
-    # Keep only RGB
-    pixels.append(opaque[:, :3])
-
-# Combine all images into one array
+    arr = np.array(Image.open(path).convert("RGBA"))
+    pixels.append(arr[arr[:, :, 3] >= 128][:, :3])
 pixels = np.concatenate(pixels, axis=0)
 
-print("Total opaque pixels:", len(pixels))
 
-# Learn the palette
-model = MiniBatchKMeans(
-    n_clusters=NUM_COLORS,
-    random_state=42,
-    batch_size=2048,
-    n_init=5
-)
+def shades(mask):
+    """Three shades of one part, darkest first."""
+    model = KMeans(n_clusters=3, random_state=42, n_init=5).fit(pixels[mask])
+    centers = np.round(model.cluster_centers_).astype(int)
+    return centers[np.argsort(centers.sum(axis=1))].tolist()
 
-model.fit(pixels)
 
-# Convert cluster centers to RGB integers
-palette = np.clip(
-    np.round(model.cluster_centers_),
-    0,
-    255
-).astype(np.uint8)
+cap, detail = marker_masks(pixels)
+groups = [("outline", OUTLINE), ("stem", STEM), ("cap", shades(cap)), ("decoration", shades(detail))]
 
-# Save palette as a Python file
 with open("src/palette.py", "w") as f:
+    f.write("# Written by scripts/generate_palette.py\n")
     f.write("import numpy as np\n\n")
     f.write("PALETTE = np.array([\n")
-
-    for color in palette:
-        f.write(f"    {color.tolist()},\n")
-
+    for name, colors in groups:
+        f.write(f"    # {name}\n")
+        for color in colors:
+            f.write(f"    {color},\n")
     f.write("], dtype=np.uint8)\n")
 
-print(f"Saved {NUM_COLORS}-color palette to src/palette.py")
+print("Saved palette to src/palette.py")

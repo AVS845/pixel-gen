@@ -6,14 +6,13 @@ from device import get_device
 import numpy as np
 from palette import PALETTE
 from PIL import Image
-from dataset import COLORS
-from dataset import DETAILS
-from dataset import TRAIN_DETAILS
+from colors import COLOR_NAMES, recolored_palette
+from dataset import DETAILS, SHAPES, STEMS, label_tokens
+import random
 
-REPEATS = 2
-IMGS = len(COLORS) * len(TRAIN_DETAILS) * (REPEATS ** 2)
 TEMP = 1.0
-OUT_NAME = "detail_mushroom_contact.10.png"
+OUT_DIR = Path("generated_imgs/mushroom_parts")
+OUT_NAME = "parts_mushroom_contact.png"
 
 torch.manual_seed(0)
 
@@ -21,16 +20,12 @@ device = get_device()
 print(f"Device: {device}")
 
 model = SpriteTransformer().to(device)
-model.load_state_dict(torch.load("models/mushroom_detail_model.pt", map_location="cpu"))
+model.load_state_dict(torch.load("models/mushroom_parts_model.pt", map_location="cpu"))
 model.eval()
 
-def generate(color, detail, temperature=1.0, show_progress=False):
-    color_idx = COLORS.index(color)
-    detail_idx = DETAILS.index(detail)
-
-    tokens = torch.tensor([[color_idx + len(PALETTE) + 1,
-                            detail_idx + len(PALETTE) + len(COLORS) + 1]],
-                          dtype=torch.long, device=device)
+def generate(detail, shape, stem, temperature=1.0, show_progress=False):
+    labels = label_tokens({"detail": detail, "shape": shape, "stem": stem})
+    tokens = torch.tensor([labels], dtype=torch.long, device=device)
 
     with torch.no_grad():
         for i in range(256):
@@ -48,14 +43,14 @@ def generate(color, detail, temperature=1.0, show_progress=False):
 
         print()
 
-    return tokens[0][2:].cpu()
+    return tokens[0][len(labels):].cpu()
 
-def save_image(tokens, filename="generated_imgs/generated.png"):
+def save_image(tokens, palette=PALETTE, filename="generated_imgs/generated.png"):
     pixels = np.zeros((256, 4), dtype=np.uint8)
 
     for i, token in enumerate(tokens):
         if token > 0:
-            pixels[i, :3] = PALETTE[token - 1]
+            pixels[i, :3] = palette[token - 1]
             pixels[i, 3] = 255
 
     pixels = pixels.reshape(16, 16, 4)
@@ -67,22 +62,20 @@ def save_image(tokens, filename="generated_imgs/generated.png"):
     # plt.imshow(img)
     # plt.show()
 
-n = 0
+# One row per decoration, covering every shape and stem, each in random colors
+colors = random.Random(0)
+combos = [(detail, shape, stem) for detail in DETAILS for shape in SHAPES for stem in STEMS]
 
-for detail in TRAIN_DETAILS:
-    for _ in range(REPEATS):
-        for color in COLORS:
-            for _ in range(REPEATS):
-                generated = generate(color, detail, temperature=TEMP, show_progress=True)
-                save_image(generated, filename=f"generated_imgs/detail_mushroom/{n}.png")
-                print(f"Generated [{n + 1} / {IMGS}]")
-
-                n += 1
+for n, (detail, shape, stem) in enumerate(combos):
+    generated = generate(detail, shape, stem, temperature=TEMP, show_progress=True)
+    cap_color, detail_color = colors.sample(COLOR_NAMES, 2)
+    save_image(generated, recolored_palette(cap_color, detail_color), filename=OUT_DIR / f"{n}.png")
+    print(f"Generated [{n + 1} / {len(combos)}]")
 
 create_sprite_sheet(
-    images="generated_imgs/detail_mushroom/",
+    images=OUT_DIR,
     output_path=f"generated_imgs/{OUT_NAME}",
-    cols=len(COLORS) * REPEATS,
+    cols=len(SHAPES) * len(STEMS),
     scale=8,
     show_filenames=False
 )
