@@ -3,7 +3,7 @@ from pathlib import Path
 from PIL import Image, ImageDraw
 
 def create_sprite_sheet(
-    input_dir,
+    images,  # a folder, or a list of image paths
     output_path="sprite_contact_sheet.png",
     cols=16,
     scale=4,  # 4x scales 16x16 up to 64x64
@@ -12,8 +12,11 @@ def create_sprite_sheet(
     text_color=(220, 220, 220, 255),
     show_filenames=False
 ):
+    if isinstance(images, (str, Path)):
+        images = Path(images).iterdir()
+
     image_paths = sorted(
-        [p for p in Path(input_dir).iterdir() if p.suffix.lower() == ".png"],
+        [p for p in map(Path, images) if p.suffix.lower() == ".png"],
         key=lambda p: (len(p.stem), p.stem),  # numeric order: 2 before 10
     )
 
@@ -68,7 +71,7 @@ def create_sprite_sheet(
 
 if __name__ == "__main__":
     create_sprite_sheet(
-        input_dir="images/mushroom/",
+        images="images/mushroom/",
         output_path="images/contact_sheet.png",
         cols=16,
         scale=4,

@@ -6,7 +6,6 @@ from device import get_device
 import numpy as np
 from palette import PALETTE
 from PIL import Image
-import matplotlib.pyplot as plt
 from dataset import COLORS
 from dataset import DETAILS
 from dataset import TRAIN_DETAILS
@@ -81,7 +80,7 @@ for detail in TRAIN_DETAILS:
                 n += 1
 
 create_sprite_sheet(
-    input_dir="generated_imgs/detail_mushroom/",
+    images="generated_imgs/detail_mushroom/",
     output_path=f"generated_imgs/{OUT_NAME}",
     cols=len(COLORS) * REPEATS,
     scale=8,

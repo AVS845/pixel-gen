@@ -84,9 +84,19 @@ uv sync
 uv run python scripts/generate_dataset.py
 ```
 
-The first run downloads the model weights. The script makes 1000 images per run; change `images` in [`scripts/generate_dataset.py`](scripts/generate_dataset.py) to make more or fewer. Images are saved to `images/mushroom/`, and each run continues numbering after the highest one already there.
+The first run downloads the model weights. The script makes 1000 images per run; change `images` in [`scripts/generate_dataset.py`](scripts/generate_dataset.py) to make more or fewer. Images are saved to `images/mushroom/`, and each run continues numbering after the highest one used so far, including rejected and labeled images.
 
-### 2. Build the dataset
+Each image's cap color, cap detail, cap shape and stem from its prompt are saved to `images/mushroom_labels.json`. These record what was asked for, which may not be what was drawn.
+
+### 2. Check the labels
+
+```bash
+uv run python scripts/make_sheets.py
+```
+
+This writes one contact sheet per cap color and cap detail to `images/by_label/`. Fix a wrong label by editing that image's entry in `images/mushroom_labels.json`, then run the script again. Move images you don't want to `images/rejected/`.
+
+### 3. Build the dataset
 
 ```bash
 uv run python src/dataset.py
@@ -94,7 +104,7 @@ uv run python src/dataset.py
 
 This writes `dataset.npz`, split 90% training and 10% validation. A left-right mirrored copy of each training image is then added, which doubles the training set. Mirroring happens after the split, so no validation image has its mirror in training.
 
-### 3. Train
+### 4. Train
 
 ```bash
 uv run python src/train.py
@@ -102,7 +112,7 @@ uv run python src/train.py
 
 The weights from the best epoch are saved to `models/mushroom_model.pt`.
 
-### 4. Generate sprites
+### 5. Generate sprites
 
 ```bash
 uv run python src/generate.py
@@ -132,6 +142,7 @@ uv run python -m scripts.convert
 scripts/
   krea_generator.py     Image model setup and 16×16 downsampling
   generate_dataset.py   Randomized mushroom prompts
+  make_sheets.py        Contact sheets for checking labels
   generate_palette.py   Fits a 32-color palette
   convert.py            Previews palette mapping on one image
 src/
