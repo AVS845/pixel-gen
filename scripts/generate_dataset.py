@@ -59,7 +59,7 @@ def generate_checked(prompt: str, attempts: int = 3):
         model.prompt_cache.clear()                  # encoding the prompt again sometimes fixes it
     return None
 
-images = 1000       # total to reach, including ones already made
+images = 5000       # total to reach, including ones already made
 
 OUT_LOCATION.mkdir(parents=True, exist_ok=True)
 

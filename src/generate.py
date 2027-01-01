@@ -6,18 +6,16 @@ from device import get_device
 import numpy as np
 from palette import PALETTE
 from PIL import Image
-from colors import COLOR_NAMES, recolored_palette
+from colors import CAP_COLORS, recolored_palette
 from dataset import DETAILS, SHAPES, STEMS, label_tokens
-import random
 
-TEMP = 1.0
+TEMP = 0.5
 OUT_DIR = Path("generated_imgs/mushroom_parts")
 OUT_NAME = "parts_mushroom_contact.png"
 
 torch.manual_seed(0)
 
-device = get_device()
-print(f"Device: {device}")
+device = "cpu"
 
 model = SpriteTransformer().to(device)
 model.load_state_dict(torch.load("models/mushroom_parts_model.pt", map_location="cpu"))
@@ -62,14 +60,18 @@ def save_image(tokens, palette=PALETTE, filename="generated_imgs/generated.png")
     # plt.imshow(img)
     # plt.show()
 
-# One row per decoration, covering every shape and stem, each in random colors
-colors = random.Random(0)
+# One row per decoration, covering every shape and stem
 combos = [(detail, shape, stem) for detail in DETAILS for shape in SHAPES for stem in STEMS]
+
+type_num = len(SHAPES) * len(STEMS)
 
 for n, (detail, shape, stem) in enumerate(combos):
     generated = generate(detail, shape, stem, temperature=TEMP, show_progress=True)
-    cap_color, detail_color = colors.sample(COLOR_NAMES, 2)
-    save_image(generated, recolored_palette(cap_color, detail_color), filename=OUT_DIR / f"{n}.png")
+    cap_color = list(CAP_COLORS)[
+        round((n % type_num) * (len(list(CAP_COLORS)) - 1) / (type_num - 1))
+    ]
+    
+    save_image(generated, recolored_palette(cap_color, detail), filename=str(OUT_DIR / f"{n}.png"))
     print(f"Generated [{n + 1} / {len(combos)}]")
 
 create_sprite_sheet(
