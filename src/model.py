@@ -6,7 +6,7 @@ class SpriteTransformer(nn.Module):
     def __init__(self, blocks=4):
         super().__init__()
 
-        self.token_embedding = nn.Embedding(VOCAB_SIZE, 128)
+        self.token_embedding = nn.Embedding(VOCAB_SIZE + 1, 128) # +1 for MASK token
         self.x_embedding = nn.Embedding(17, 128)
         self.y_embedding = nn.Embedding(17, 128)
 
@@ -46,11 +46,6 @@ class SelfAttention(nn.Module):
         self.key = nn.Linear(dim, head_dim)
         self.value = nn.Linear(dim, head_dim)
 
-        self.register_buffer(
-            "mask",
-            torch.tril(torch.ones(256 + len(LABELS), 256 + len(LABELS)))
-        )
-
     def forward(self, x):
         q = self.query(x)
         k = self.key(x)
@@ -58,9 +53,6 @@ class SelfAttention(nn.Module):
 
         scores = q @ k.transpose(-2, -1)
         scores = scores / (32 ** 0.5)
-
-        mask = self.mask[:x.shape[1], :x.shape[1]]
-        scores = scores.masked_fill(mask == 0, float("-inf"))
 
         weights = torch.softmax(scores, dim=-1)
 

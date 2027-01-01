@@ -7,41 +7,52 @@ import numpy as np
 from palette import PALETTE
 from PIL import Image
 from colors import CAP_COLORS, recolored_palette
-from dataset import DETAILS, SHAPES, STEMS, label_tokens
+from dataset import DETAILS, SHAPES, STEMS, label_tokens, MASK_TOKEN, LABELS
+import math
 
-TEMP = 0.5
-OUT_DIR = Path("generated_imgs/mushroom_parts")
-OUT_NAME = "parts_mushroom_contact.png"
+TEMP = 0.9
+STEPS = 32
 
-torch.manual_seed(0)
+OUT_DIR = Path("generated_imgs/mushroom_maskgit")
+OUT_NAME = "maskgit_mushroom_contact.png"
 
 device = "cpu"
 
 model = SpriteTransformer().to(device)
-model.load_state_dict(torch.load("models/mushroom_parts_model.pt", map_location="cpu"))
+model.load_state_dict(torch.load("models/mushroom_maskgit.pt", map_location="cpu"))
 model.eval()
 
-def generate(detail, shape, stem, temperature=1.0, show_progress=False):
+def generate(detail, shape, stem, temperature=1.0, show_progress=False, steps=STEPS):
     labels = label_tokens({"detail": detail, "shape": shape, "stem": stem})
-    tokens = torch.tensor([labels], dtype=torch.long, device=device)
+    mask_block = torch.full((1, 256), MASK_TOKEN, device=device)
+    tokens = torch.cat([torch.tensor([labels]), mask_block], dim=1)
 
     with torch.no_grad():
-        for i in range(256):
+        for step in range(steps):
             logits = model(tokens)
 
-            next_logits = logits[:, -1, :]
-            probs = torch.softmax(next_logits / temperature, dim=-1)
+            logits = logits[:, len(LABELS):]
 
-            next_token = torch.multinomial(probs, num_samples=1)
+            probs = torch.softmax(logits / temperature, dim=-1)
 
-            tokens = torch.cat([tokens, next_token], dim=1)
+            current = tokens[0, len(LABELS):]
+            sampled = torch.multinomial(probs.squeeze(0), num_samples=1).squeeze(1)
 
-            if show_progress:
-                print("\r", "#" * round((float(i + 1) / 256) * 50), end="", flush=True)
+            mask = current == MASK_TOKEN
 
-        print()
+            sample = torch.where(mask, sampled, current)
 
-    return tokens[0][len(labels):].cpu()
+            confidence = probs.squeeze(0)[torch.arange(256), sample]
+
+            confidence = confidence.masked_fill(~mask, float("inf"))
+
+            n_masked = int(256 * math.cos(math.pi / 2 * (step + 1) / steps))
+            lowest = torch.topk(confidence, n_masked, largest=False).indices
+
+            sample[lowest] = MASK_TOKEN
+            tokens[0, len(LABELS):] = sample
+
+    return sample.cpu()
 
 def save_image(tokens, palette=PALETTE, filename="generated_imgs/generated.png"):
     pixels = np.zeros((256, 4), dtype=np.uint8)
@@ -60,24 +71,25 @@ def save_image(tokens, palette=PALETTE, filename="generated_imgs/generated.png")
     # plt.imshow(img)
     # plt.show()
 
-# One row per decoration, covering every shape and stem
-combos = [(detail, shape, stem) for detail in DETAILS for shape in SHAPES for stem in STEMS]
+if __name__ == "__main__":
+    # One row per decoration, covering every shape and stem
+    combos = [(detail, shape, stem) for detail in DETAILS for shape in SHAPES for stem in STEMS]
 
-type_num = len(SHAPES) * len(STEMS)
+    type_num = len(SHAPES) * len(STEMS)
 
-for n, (detail, shape, stem) in enumerate(combos):
-    generated = generate(detail, shape, stem, temperature=TEMP, show_progress=True)
-    cap_color = list(CAP_COLORS)[
-        round((n % type_num) * (len(list(CAP_COLORS)) - 1) / (type_num - 1))
-    ]
-    
-    save_image(generated, recolored_palette(cap_color, detail), filename=str(OUT_DIR / f"{n}.png"))
-    print(f"Generated [{n + 1} / {len(combos)}]")
+    for n, (detail, shape, stem) in enumerate(combos):
+        generated = generate(detail, shape, stem, temperature=TEMP, show_progress=True)
+        cap_color = list(CAP_COLORS)[
+            round((n % type_num) * (len(list(CAP_COLORS)) - 1) / (type_num - 1))
+        ]
 
-create_sprite_sheet(
-    images=OUT_DIR,
-    output_path=f"generated_imgs/{OUT_NAME}",
-    cols=len(SHAPES) * len(STEMS),
-    scale=8,
-    show_filenames=False
-)
+        save_image(generated, recolored_palette(cap_color, detail), filename=str(OUT_DIR / f"{n}.png"))
+        print(f"Generated [{n + 1} / {len(combos)}]")
+
+    create_sprite_sheet(
+        images=OUT_DIR,
+        output_path=f"generated_imgs/{OUT_NAME}",
+        cols=len(SHAPES) * len(STEMS),
+        scale=8,
+        show_filenames=False
+    )

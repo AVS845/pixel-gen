@@ -16,6 +16,7 @@ LABELS = {"detail": DETAILS, "shape": SHAPES, "stem": STEMS}
 # Tokens: 0 is transparent, then the palette colors, then one range per label
 PIXEL_TOKENS = len(PALETTE) + 1
 VOCAB_SIZE = PIXEL_TOKENS + sum(len(values) for values in LABELS.values())
+MASK_TOKEN = VOCAB_SIZE
 
 
 def label_tokens(label):

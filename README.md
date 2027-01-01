@@ -2,36 +2,61 @@
 
 A from-scratch experiment in generating 16×16 pixel art with a small transformer.
 
-The pipeline makes its own training images, splits each sprite into parts (outline, stem, cap and cap decoration), and trains a model to draw new sprites one pixel at a time. Cap and decoration colors are chosen after the sprite is drawn.
+The pipeline makes its own training images, splits each sprite into parts (outline, stem, cap and cap decoration), and trains a model to draw new sprites by filling in a blank grid over several steps (the [MaskGIT](https://arxiv.org/abs/2202.04200) approach). Cap and decoration colors are chosen after the sprite is drawn.
 
-> **Status:** early and experimental. The model now takes three labels (decoration, cap shape and stem) and mostly draws what they ask for.
+> **Status:** early and experimental. The model takes three labels (decoration, cap shape and stem) and mostly draws what they ask for, but sprites with the same labels look very alike.
 
 ## Results so far
 
-![54 mushroom sprites, one for each combination of decoration, cap shape and stem](assets/parts_mushroom_contact.png)
+![54 mushroom sprites, one for each combination of decoration, cap shape and stem](assets/maskgit_mushroom_contact.png)
 
-One sprite for each of the 54 label combinations, sampled at temperature 0.5 and shown at 8× scale. Each row is a decoration, in this order: plain, small spots, big spots, vertical stripes, bands, rim. The columns are grouped in threes by cap shape (round dome, wide flat, tall pointed), and each group goes through the stems (bulb, tall thin, curved). Cap colors are assigned by column after sampling, so the model did not choose them.
+One sprite for each of the 54 label combinations, sampled at temperature 0.9 in 32 steps and shown at 8× scale. Each row is a decoration, in this order: plain, small spots, big spots, vertical stripes, bands, rim. The columns are grouped in threes by cap shape (round dome, wide flat, tall pointed), and each group goes through the stems (bulb, tall thin, curved). Cap colors are assigned by column after sampling, so the model did not choose them.
 
 - **Training set:** 808 mushrooms, split into 728 for training (1,456 with mirrored copies) and 80 for validation.
-- **Loss:** the best validation loss was 0.2049, at epoch 50 of 50 (training loss 0.1683). It was the last epoch, so more training might lower it further.
-- **Not copies:** no sample is identical to a training sprite. Each differs from its closest one in at least 3 of its 256 pixels (median 24.5).
-- **Works:** cap shapes are easy to tell apart, small and big spots come out clearly, and outlines are consistent.
-- **Needs work:** rims are often hard to see, some stripes are faint, and a requested stem does not always look distinct.
+- **Loss:** the best validation loss was 0.3148, at epoch 135 of 150 (training loss 0.3018). It had levelled off by then.
+- **Not copies:** in 216 samples (four per combination), none was identical to a training sprite. Each differed from its closest one in at least 4 of its 256 pixels (median 27).
+- **Works:** cap shapes are easy to tell apart, big spots and bands come out clearly, and most rims are visible.
+- **Needs work:** small spots often look like streaks of highlight, some sprites have stray pixels or ragged stems, and a curved stem often comes out nearly straight.
+- **Little variety:** see below.
 
-These numbers are not directly comparable with the first version, which used a different palette and no labels.
+### Sampling steps
+
+![Two mushrooms sampled with 1, 2, 4, 8, 16, 32 and 64 steps](assets/maskgit_steps.png)
+
+Two label combinations at temperature 0.9, with the same random seed in every column. With 1 step, every pixel is guessed at once without seeing any of the others, so spots scatter into noise and the stem can fall apart. By 16 steps both mushrooms are clean. The striped one also loses its curved stem along the way.
+
+### Temperature
+
+![Six samples at each of five temperatures, for two label combinations](assets/maskgit_temperatures.png)
+
+Each row is a temperature, with six samples for each of two label combinations. Higher temperatures change more of the shading and small details, but the overall shape barely moves.
+
+Measured over all 54 combinations, with four samples each:
+
+| Temperature | Pixels that differ between two samples with the same labels (median, of 256) |
+|---|---|
+| 0.3 | 4 |
+| 0.6 | 7 |
+| 0.9 | 10 |
+| 1.2 | 12 |
+| 1.5 | 17 |
+
+The previous autoregressive version, which drew one pixel at a time, measured 51 at temperature 0.5 and 65 at 0.9. So the switch to MaskGIT cost a lot of variety. One likely reason, not yet tested: after each step the sampler keeps the pixels the model is most sure of, with no extra randomness in that choice. The original MaskGIT adds noise there.
+
+The validation losses of the two versions cannot be compared. This one scores only hidden pixels, which the model guesses from a random subset of the others, while the old one scored every pixel given all the ones before it.
 
 ## Why
 
 The long-term idea is a game where you breed plants and AI draws the new ones.
 
-The first question was much smaller: **can a small model, with no text conditioning, learn to make one kind of thing consistently?** At least partly. The next one was whether it can draw what you ask for, and for these three labels it mostly can. Mushrooms are the test. The pipeline itself is meant to work for any kind of sprite.
+The first question was much smaller: **can a small model, with no text conditioning, learn to make one kind of thing consistently?** At least partly. The next one was whether it can draw what you ask for, and for these three labels it mostly can. The one after that is whether it can do so with real variety, which matters for breeding. Mushrooms are the test. The pipeline itself is meant to work for any kind of sprite.
 
 ## How it works
 
 1. **Generate images.** [Krea 2](https://huggingface.co/mflux-community/krea-2-turbo-mflux-q4) with a [16×16 pixel art LoRA](https://huggingface.co/Angais/Krea-2-PixelArt-16x16) renders mushrooms from prompts. Every cap is drawn in marker colors: red, with blue decoration. Each 512×512 render is sampled down to 16×16, and the magenta background becomes transparency.
 2. **Tokenize.** Hue says whether a pixel is cap (red), decoration (blue), or outline and stem (everything else). Each pixel then takes the closest shade within its part, so a sprite becomes 256 tokens.
-3. **Train.** A transformer reads three labels (decoration, cap shape and stem), then learns to predict the sprite one pixel at a time, left to right, top to bottom.
-4. **Sample.** Ask for a combination of labels and the model draws a new sprite.
+3. **Train.** Some of a sprite's pixels are hidden behind a mask token, and a transformer learns to fill them in, given the three labels (decoration, cap shape and stem) and the pixels still showing. The share hidden is different for every sprite, from almost none to all of them.
+4. **Sample.** Ask for a combination of labels. The model starts with all 256 pixels masked, guesses them all, keeps the ones it is most confident about, and repeats. Fewer pixels stay masked each step, on a cosine schedule, until none are left after 32 steps.
 5. **Color.** The cap and decoration tokens are swapped for any pair of colors.
 
 ### Labels
@@ -67,21 +92,25 @@ The model never sees these. `recolored_palette("red", "big spots")` returns a pa
 
 | | |
 |---|---|
-| Type | Autoregressive transformer with causal self-attention |
-| Vocabulary | 23 (11 pixel values + 12 labels) |
+| Type | Masked generative transformer (MaskGIT) with bidirectional self-attention |
+| Vocabulary | 24 inputs (11 pixel values + 12 labels + mask), 11 outputs (pixel values) |
 | Sequence length | 3 labels + 256 pixels (16×16) |
 | Embedding size | 128 |
 | Position encoding | Learned x and y embeddings |
 | Blocks | 4 |
 | Attention heads | 4, of size 32 |
 | MLP hidden size | 512 |
-| Training | AdamW, learning rate 3e-4, batch size 32, 50 epochs, cross-entropy loss, weights kept from the epoch with the lowest validation loss |
+| Training | AdamW, batch size 32, 150 epochs, cross-entropy loss on masked pixels only |
+| Learning rate | 5-epoch warmup to 3e-4, then cosine decay to 3e-6 |
+| Masking | Share of pixels hidden is cos(rπ/2), with r drawn uniformly from 0 to 1 |
+| Checkpoint | Epoch with the lowest validation loss, using the same validation masks every epoch |
+| Sampling | 32 steps, temperature 0.9 |
 
 Position is given as separate x and y embeddings, so the model is told where each pixel sits on the grid rather than only its place in the sequence. The three labels come first and share a position off the grid.
 
 ## Getting started
 
-You need Python 3.12 or newer and [uv](https://docs.astral.sh/uv/). Image generation uses [mflux](https://github.com/filipstrand/mflux), which runs on Apple's MLX, so that step needs an Apple Silicon Mac. Training and sampling use CUDA, MPS, or CPU, whichever is available.
+You need Python 3.12 or newer and [uv](https://docs.astral.sh/uv/). Image generation uses [mflux](https://github.com/filipstrand/mflux), which runs on Apple's MLX, so that step needs an Apple Silicon Mac. Training uses CUDA, MPS, or CPU, whichever is available. Sampling runs on the CPU.
 
 Run all commands from the repository root.
 
@@ -129,7 +158,7 @@ This writes `dataset.npz`, split 90% training and 10% validation. A left-right m
 uv run python src/train.py
 ```
 
-The weights from the best epoch are saved to `models/mushroom_parts_model.pt`.
+The weights from the best epoch are saved to `models/mushroom_maskgit.pt`.
 
 ### 6. Generate sprites
 
@@ -137,7 +166,14 @@ The weights from the best epoch are saved to `models/mushroom_parts_model.pt`.
 uv run python src/generate.py
 ```
 
-This samples one sprite for each of the 54 label combinations, into `generated_imgs/mushroom_parts/`, with cap colors assigned by column, and combines them into `generated_imgs/parts_mushroom_contact.png`. Each run overwrites the last.
+This samples one sprite for each of the 54 label combinations, into `generated_imgs/mushroom_maskgit/`, with cap colors assigned by column, and combines them into `generated_imgs/maskgit_mushroom_contact.png`. Each run draws different sprites and overwrites the last.
+
+To make the steps and temperature sheets, saved to `generated_imgs/maskgit_steps.png` and `generated_imgs/maskgit_temperatures.png`:
+
+```bash
+uv run python src/steps_sheet.py
+uv run python src/temperature_sheet.py
+```
 
 To compare an image with its tokenized version, run this and enter the image's path under `images/` without `.png`, such as `mushroom/16`:
 
@@ -159,6 +195,8 @@ src/
   model.py              The transformer
   train.py              Training loop
   generate.py           Sampling
+  steps_sheet.py        The same mushrooms at several step counts
+  temperature_sheet.py  Samples side by side at several temperatures
   contact_sheet.py      Combines sprites into one image
   markers.py            Tells cap and decoration pixels apart
   palette.py            Outline, stem, cap and decoration colors
