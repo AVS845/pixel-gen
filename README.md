@@ -4,44 +4,61 @@ A from-scratch experiment in generating 16×16 pixel art with a small transforme
 
 The pipeline makes its own training images, splits each sprite into parts (outline, stem, cap and cap decoration), and trains a model to draw new sprites by filling in a blank grid over several steps (the [MaskGIT](https://arxiv.org/abs/2202.04200) approach). Cap and decoration colors are chosen after the sprite is drawn.
 
-> **Status:** early and experimental. The model takes three labels (decoration, cap shape and stem) and mostly draws what they ask for, but sprites with the same labels look very alike.
+> **Status:** early and experimental. The model takes three labels (decoration, cap shape and stem) and mostly draws what they ask for. Sprites with the same labels now differ more than they did, but still look alike.
 
 ## Results so far
 
 ![54 mushroom sprites, one for each combination of decoration, cap shape and stem](assets/maskgit_mushroom_contact.png)
 
-One sprite for each of the 54 label combinations, sampled at temperature 0.9 in 32 steps and shown at 8× scale. Each row is a decoration, in this order: plain, small spots, big spots, vertical stripes, bands, rim. The columns are grouped in threes by cap shape (round dome, wide flat, tall pointed), and each group goes through the stems (bulb, tall thin, curved). Cap colors are assigned by column after sampling, so the model did not choose them.
+One sprite for each of the 54 label combinations, sampled at temperature 0.9 and choice temperature 1.0 in 32 steps and shown at 8× scale. Each row is a decoration, in this order: plain, small spots, big spots, vertical stripes, bands, rim. The columns are grouped in threes by cap shape (round dome, wide flat, tall pointed), and each group goes through the stems (bulb, tall thin, curved). Cap colors are assigned by column after sampling, so the model did not choose them.
 
 - **Training set:** 808 mushrooms, split into 728 for training (1,456 with mirrored copies) and 80 for validation.
 - **Loss:** the best validation loss was 0.3148, at epoch 135 of 150 (training loss 0.3018). It had levelled off by then.
-- **Not copies:** in 216 samples (four per combination), none was identical to a training sprite. Each differed from its closest one in at least 4 of its 256 pixels (median 27).
+- **Not copies:** in 216 samples (four per combination), none was identical to a training sprite or its mirror. Each differed from its closest one in at least 4 of its 256 pixels (median 22).
 - **Works:** cap shapes are easy to tell apart, big spots and bands come out clearly, and most rims are visible.
-- **Needs work:** small spots often look like streaks of highlight, some sprites have stray pixels or ragged stems, and a curved stem often comes out nearly straight.
-- **Little variety:** see below.
+- **Needs work:** small spots sometimes come out as short streaks, and some sprites have stray pixels or ragged stems.
+- **Variety:** better than before, but still limited. See below.
 
 ### Sampling steps
 
 ![Two mushrooms sampled with 1, 2, 4, 8, 16, 32 and 64 steps](assets/maskgit_steps.png)
 
-Two label combinations at temperature 0.9, with the same random seed in every column. With 1 step, every pixel is guessed at once without seeing any of the others, so spots scatter into noise and the stem can fall apart. By 16 steps both mushrooms are clean. The striped one also loses its curved stem along the way.
+Two label combinations at temperature 0.9 and choice temperature 1.0, with the same random seed in every column. With 1 step, every pixel is guessed at once without seeing any of the others, so spots scatter into noise and the stem can fall apart. By 16 steps both mushrooms are clean.
+
+### Choice temperature
+
+![Six samples at each of four choice temperatures, for two label combinations](assets/maskgit_choice_temperatures.png)
+
+After each step the sampler keeps the pixels the model is most sure of and masks the rest again. Choice temperature adds noise to that choice, as the original MaskGIT does, and the noise shrinks to zero by the last step. Each row is a choice temperature, and 0 means no noise.
+
+Measured over all 54 combinations, with four samples each, at temperature 0.9:
+
+| Choice temperature | Pixels that differ between two samples with the same labels (median, of 256) |
+|---|---|
+| 0 | 11 |
+| 1.0 | 33 |
+| 2.0 | 39 |
+| 4.5 | 42 |
+
+The sampler uses 1.0. It gives most of the added variety, and higher values leave more stray pixels and ragged edges.
 
 ### Temperature
 
 ![Six samples at each of five temperatures, for two label combinations](assets/maskgit_temperatures.png)
 
-Each row is a temperature, with six samples for each of two label combinations. Higher temperatures change more of the shading and small details, but the overall shape barely moves.
+Each row is a temperature, with six samples for each of two label combinations, at choice temperature 1.0. Temperature sets how random each pixel's value is. It has a much smaller effect on variety than choice temperature does, and high values add stray pixels.
 
-Measured over all 54 combinations, with four samples each:
+Measured the same way:
 
 | Temperature | Pixels that differ between two samples with the same labels (median, of 256) |
 |---|---|
-| 0.3 | 4 |
-| 0.6 | 7 |
-| 0.9 | 10 |
-| 1.2 | 12 |
-| 1.5 | 17 |
+| 0.3 | 32 |
+| 0.6 | 30 |
+| 0.9 | 33 |
+| 1.2 | 35 |
+| 1.5 | 40 |
 
-The previous autoregressive version, which drew one pixel at a time, measured 51 at temperature 0.5 and 65 at 0.9. So the switch to MaskGIT cost a lot of variety. One likely reason, not yet tested: after each step the sampler keeps the pixels the model is most sure of, with no extra randomness in that choice. The original MaskGIT adds noise there.
+The previous autoregressive version, which drew one pixel at a time, measured 51 at temperature 0.5 and 65 at 0.9. Without choice noise, MaskGIT measured 11 at 0.9. The noise wins back some of that lost variety, but not all of it.
 
 The validation losses of the two versions cannot be compared. This one scores only hidden pixels, which the model guesses from a random subset of the others, while the old one scored every pixel given all the ones before it.
 
@@ -56,7 +73,7 @@ The first question was much smaller: **can a small model, with no text condition
 1. **Generate images.** [Krea 2](https://huggingface.co/mflux-community/krea-2-turbo-mflux-q4) with a [16×16 pixel art LoRA](https://huggingface.co/Angais/Krea-2-PixelArt-16x16) renders mushrooms from prompts. Every cap is drawn in marker colors: red, with blue decoration. Each 512×512 render is sampled down to 16×16, and the magenta background becomes transparency.
 2. **Tokenize.** Hue says whether a pixel is cap (red), decoration (blue), or outline and stem (everything else). Each pixel then takes the closest shade within its part, so a sprite becomes 256 tokens.
 3. **Train.** Some of a sprite's pixels are hidden behind a mask token, and a transformer learns to fill them in, given the three labels (decoration, cap shape and stem) and the pixels still showing. The share hidden is different for every sprite, from almost none to all of them.
-4. **Sample.** Ask for a combination of labels. The model starts with all 256 pixels masked, guesses them all, keeps the ones it is most confident about, and repeats. Fewer pixels stay masked each step, on a cosine schedule, until none are left after 32 steps.
+4. **Sample.** Ask for a combination of labels. The model starts with all 256 pixels masked, guesses them all, keeps the ones it is most confident about (with some random noise in that choice), and repeats. Fewer pixels stay masked each step, on a cosine schedule, until none are left after 32 steps.
 5. **Color.** The cap and decoration tokens are swapped for any pair of colors.
 
 ### Labels
@@ -104,7 +121,7 @@ The model never sees these. `recolored_palette("red", "big spots")` returns a pa
 | Learning rate | 5-epoch warmup to 3e-4, then cosine decay to 3e-6 |
 | Masking | Share of pixels hidden is cos(rπ/2), with r drawn uniformly from 0 to 1 |
 | Checkpoint | Epoch with the lowest validation loss, using the same validation masks every epoch |
-| Sampling | 32 steps, temperature 0.9 |
+| Sampling | 32 steps, temperature 0.9, choice temperature 1.0 |
 
 Position is given as separate x and y embeddings, so the model is told where each pixel sits on the grid rather than only its place in the sequence. The three labels come first and share a position off the grid.
 
@@ -168,12 +185,15 @@ uv run python src/generate.py
 
 This samples one sprite for each of the 54 label combinations, into `generated_imgs/mushroom_maskgit/`, with cap colors assigned by column, and combines them into `generated_imgs/maskgit_mushroom_contact.png`. Each run draws different sprites and overwrites the last.
 
-To make the steps and temperature sheets, saved to `generated_imgs/maskgit_steps.png` and `generated_imgs/maskgit_temperatures.png`:
+To make the steps, temperature and choice temperature sheets, saved to `generated_imgs/maskgit_steps.png`, `generated_imgs/maskgit_temperatures.png` and `generated_imgs/maskgit_choice_temperatures.png`:
 
 ```bash
 uv run python src/steps_sheet.py
 uv run python src/temperature_sheet.py
+uv run python src/choice_temperature_sheet.py
 ```
+
+The last one also prints the choice temperature differences in the table above.
 
 To compare an image with its tokenized version, run this and enter the image's path under `images/` without `.png`, such as `mushroom/16`:
 
@@ -197,6 +217,8 @@ src/
   generate.py           Sampling
   steps_sheet.py        The same mushrooms at several step counts
   temperature_sheet.py  Samples side by side at several temperatures
+  choice_temperature_sheet.py
+                        Samples at several choice temperatures
   contact_sheet.py      Combines sprites into one image
   markers.py            Tells cap and decoration pixels apart
   palette.py            Outline, stem, cap and decoration colors

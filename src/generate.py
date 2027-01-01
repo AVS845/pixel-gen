@@ -11,6 +11,7 @@ from dataset import DETAILS, SHAPES, STEMS, label_tokens, MASK_TOKEN, LABELS
 import math
 
 TEMP = 0.9
+CHOICE_TEMP = 1.0
 STEPS = 32
 
 OUT_DIR = Path("generated_imgs/mushroom_maskgit")
@@ -22,7 +23,7 @@ model = SpriteTransformer().to(device)
 model.load_state_dict(torch.load("models/mushroom_maskgit.pt", map_location="cpu"))
 model.eval()
 
-def generate(detail, shape, stem, temperature=1.0, show_progress=False, steps=STEPS):
+def generate(detail, shape, stem, temperature=1.0, steps=STEPS, choice_temperature=CHOICE_TEMP):
     labels = label_tokens({"detail": detail, "shape": shape, "stem": stem})
     mask_block = torch.full((1, 256), MASK_TOKEN, device=device)
     tokens = torch.cat([torch.tensor([labels]), mask_block], dim=1)
@@ -43,6 +44,10 @@ def generate(detail, shape, stem, temperature=1.0, show_progress=False, steps=ST
             sample = torch.where(mask, sampled, current)
 
             confidence = probs.squeeze(0)[torch.arange(256), sample]
+
+            noise_scale = choice_temperature * (1 - (step + 1) / steps)
+            gumbel = -torch.log(-torch.log(torch.rand(256).clamp_min(1e-9)))
+            confidence = torch.log(confidence) + noise_scale * gumbel
 
             confidence = confidence.masked_fill(~mask, float("inf"))
 
@@ -78,7 +83,7 @@ if __name__ == "__main__":
     type_num = len(SHAPES) * len(STEMS)
 
     for n, (detail, shape, stem) in enumerate(combos):
-        generated = generate(detail, shape, stem, temperature=TEMP, show_progress=True)
+        generated = generate(detail, shape, stem, temperature=TEMP)
         cap_color = list(CAP_COLORS)[
             round((n % type_num) * (len(list(CAP_COLORS)) - 1) / (type_num - 1))
         ]
